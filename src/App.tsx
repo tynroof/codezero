@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
+  BarChart3,
+  BookOpen,
   Brain,
   CircleDot,
+  GraduationCap,
   Layers3,
   LineChart,
   MousePointer2,
@@ -10,7 +13,6 @@ import {
   Play,
   RefreshCw,
   RotateCcw,
-  Sparkles,
   Waypoints,
 } from "lucide-react";
 
@@ -25,6 +27,15 @@ type ModelState = {
   intercept: number;
 };
 
+type RegressionCase = {
+  id: string;
+  title: string;
+  xLabel: string;
+  yLabel: string;
+  question: string;
+  points: DataPoint[];
+};
+
 type Module = {
   title: string;
   subtitle: string;
@@ -34,55 +45,113 @@ type Module = {
 
 const width = 760;
 const height = 480;
-const padding = 42;
+const padding = 46;
 
-const initialPoints: DataPoint[] = [
-  { id: 1, x: 0.1, y: 0.22 },
-  { id: 2, x: 0.24, y: 0.31 },
-  { id: 3, x: 0.38, y: 0.42 },
-  { id: 4, x: 0.52, y: 0.57 },
-  { id: 5, x: 0.7, y: 0.68 },
-  { id: 6, x: 0.86, y: 0.82 },
+const regressionCases: RegressionCase[] = [
+  {
+    id: "reading",
+    title: "책 읽은 시간과 단어 수",
+    xLabel: "읽은 시간",
+    yLabel: "기억한 단어",
+    question: "책을 더 오래 읽으면 기억하는 단어 수가 어떻게 바뀔까요?",
+    points: [
+      { id: 1, x: 0.08, y: 0.18 },
+      { id: 2, x: 0.2, y: 0.28 },
+      { id: 3, x: 0.34, y: 0.38 },
+      { id: 4, x: 0.48, y: 0.5 },
+      { id: 5, x: 0.68, y: 0.66 },
+      { id: 6, x: 0.86, y: 0.78 },
+    ],
+  },
+  {
+    id: "plants",
+    title: "물 준 날과 식물 키",
+    xLabel: "물 준 날",
+    yLabel: "식물 키",
+    question: "물을 준 날이 늘어나면 식물의 키는 어떤 선을 따라갈까요?",
+    points: [
+      { id: 1, x: 0.08, y: 0.2 },
+      { id: 2, x: 0.22, y: 0.3 },
+      { id: 3, x: 0.36, y: 0.42 },
+      { id: 4, x: 0.5, y: 0.5 },
+      { id: 5, x: 0.66, y: 0.61 },
+      { id: 6, x: 0.84, y: 0.74 },
+    ],
+  },
+  {
+    id: "icecream",
+    title: "기온과 아이스크림",
+    xLabel: "기온",
+    yLabel: "판매량",
+    question: "더운 날에는 아이스크림 판매량을 어떻게 예측할 수 있을까요?",
+    points: [
+      { id: 1, x: 0.08, y: 0.14 },
+      { id: 2, x: 0.22, y: 0.24 },
+      { id: 3, x: 0.38, y: 0.36 },
+      { id: 4, x: 0.52, y: 0.56 },
+      { id: 5, x: 0.7, y: 0.72 },
+      { id: 6, x: 0.88, y: 0.86 },
+    ],
+  },
+  {
+    id: "quiz",
+    title: "연습 시간과 퀴즈 점수",
+    xLabel: "연습 시간",
+    yLabel: "퀴즈 점수",
+    question: "연습 시간이 늘 때 점수도 같은 속도로 늘어날까요?",
+    points: [
+      { id: 1, x: 0.08, y: 0.22 },
+      { id: 2, x: 0.22, y: 0.34 },
+      { id: 3, x: 0.36, y: 0.46 },
+      { id: 4, x: 0.52, y: 0.58 },
+      { id: 5, x: 0.7, y: 0.7 },
+      { id: 6, x: 0.86, y: 0.76 },
+    ],
+  },
 ];
 
 const modules: Module[] = [
   {
     title: "Regression",
-    subtitle: "점들이 말하는 방향 찾기",
+    subtitle: "데이터의 방향을 선으로 예측하기",
     status: "active",
     icon: LineChart,
   },
   {
     title: "Classification",
-    subtitle: "색깔이 다른 데이터를 나누기",
+    subtitle: "서로 다른 데이터를 나누기",
     status: "planned",
     icon: CircleDot,
   },
   {
     title: "Neural Network",
-    subtitle: "작은 계산들이 층을 이루는 모습",
+    subtitle: "층마다 달라지는 계산 보기",
     status: "planned",
     icon: Brain,
   },
   {
     title: "CNN",
-    subtitle: "그림에서 특징을 발견하기",
+    subtitle: "그림 속 특징을 찾아내기",
     status: "planned",
     icon: Layers3,
   },
   {
     title: "RNN",
-    subtitle: "순서를 기억하며 예측하기",
+    subtitle: "앞의 순서를 기억하며 읽기",
     status: "planned",
     icon: Activity,
   },
   {
     title: "Transformer",
-    subtitle: "단어들이 서로를 바라보는 방식",
+    subtitle: "단어들이 서로 주목하는 모습",
     status: "planned",
     icon: Waypoints,
   },
 ];
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
 
 function toScreen(point: Pick<DataPoint, "x" | "y">) {
   return {
@@ -92,17 +161,15 @@ function toScreen(point: Pick<DataPoint, "x" | "y">) {
 }
 
 function fromScreen(clientX: number, clientY: number, rect: DOMRect) {
-  const x = (clientX - rect.left - padding) / (rect.width - padding * 2);
-  const y = 1 - (clientY - rect.top - padding) / (rect.height - padding * 2);
+  const scaleX = rect.width / width;
+  const scaleY = rect.height / height;
+  const x = (clientX - rect.left - padding * scaleX) / ((width - padding * 2) * scaleX);
+  const y = 1 - (clientY - rect.top - padding * scaleY) / ((height - padding * 2) * scaleY);
 
   return {
     x: clamp(x, 0, 1),
     y: clamp(y, 0, 1),
   };
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
 }
 
 function trainStep(points: DataPoint[], model: ModelState, learningRate: number) {
@@ -135,18 +202,47 @@ function getLoss(points: DataPoint[], model: ModelState) {
   );
 }
 
+function getAverageError(points: DataPoint[], model: ModelState) {
+  return (
+    points.reduce((sum, point) => {
+      const prediction = model.slope * point.x + model.intercept;
+      return sum + Math.abs(prediction - point.y);
+    }, 0) / points.length
+  );
+}
+
+function makeInitialModel(points: DataPoint[]): ModelState {
+  const first = points[0];
+  const last = points[points.length - 1];
+
+  return {
+    slope: (last.y - first.y) * -0.25,
+    intercept: 0.72,
+  };
+}
+
 export default function App() {
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const [points, setPoints] = useState(initialPoints);
-  const [model, setModel] = useState<ModelState>({ slope: -0.25, intercept: 0.78 });
+  const [caseId, setCaseId] = useState(regressionCases[0].id);
+  const activeCase = regressionCases.find((item) => item.id === caseId) ?? regressionCases[0];
+  const [points, setPoints] = useState(activeCase.points);
+  const [model, setModel] = useState<ModelState>(() => makeInitialModel(activeCase.points));
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [isTraining, setIsTraining] = useState(false);
   const [speed, setSpeed] = useState(0.08);
   const [steps, setSteps] = useState(0);
+  const [showTeacherView, setShowTeacherView] = useState(false);
 
   const loss = useMemo(() => getLoss(points, model), [points, model]);
+  const averageError = useMemo(() => getAverageError(points, model), [points, model]);
   const lineStart = toScreen({ x: 0, y: model.intercept });
   const lineEnd = toScreen({ x: 1, y: model.slope + model.intercept });
+  const learnerMessage =
+    averageError < 0.06
+      ? "예측선이 데이터와 꽤 가까워졌어요."
+      : averageError < 0.12
+        ? "조금씩 가까워지고 있어요."
+        : "아직 멀리 떨어진 점들이 보여요.";
 
   useEffect(() => {
     if (!isTraining) {
@@ -160,6 +256,20 @@ export default function App() {
 
     return () => window.clearInterval(timer);
   }, [isTraining, points, speed]);
+
+  function changeCase(nextCaseId: string) {
+    const nextCase = regressionCases.find((item) => item.id === nextCaseId);
+
+    if (!nextCase) {
+      return;
+    }
+
+    setCaseId(nextCase.id);
+    setPoints(nextCase.points);
+    setModel(makeInitialModel(nextCase.points));
+    setSteps(0);
+    setIsTraining(false);
+  }
 
   function updatePoint(id: number, clientX: number, clientY: number) {
     const rect = svgRef.current?.getBoundingClientRect();
@@ -189,8 +299,8 @@ export default function App() {
   }
 
   function resetLab() {
-    setPoints(initialPoints);
-    setModel({ slope: -0.25, intercept: 0.78 });
+    setPoints(activeCase.points);
+    setModel(makeInitialModel(activeCase.points));
     setSteps(0);
     setIsTraining(false);
   }
@@ -198,57 +308,77 @@ export default function App() {
   function randomizePoints() {
     const nextPoints = Array.from({ length: 7 }, (_, index) => {
       const x = 0.08 + index * 0.14;
-      const y = clamp(0.18 + x * 0.7 + (Math.random() - 0.5) * 0.2, 0.08, 0.92);
+      const y = clamp(0.16 + x * 0.72 + (Math.random() - 0.5) * 0.22, 0.08, 0.92);
 
       return { id: index + 1, x, y };
     });
 
     setPoints(nextPoints);
-    setModel({ slope: Math.random() - 0.5, intercept: Math.random() });
+    setModel({ slope: Math.random() - 0.5, intercept: 0.65 + Math.random() * 0.2 });
     setSteps(0);
     setIsTraining(false);
   }
 
   return (
     <main className="app-shell">
-      <section className="hero-panel">
+      <section className="top-bar" aria-label="Project overview">
         <div className="brand-row">
           <span className="brand-mark">cz</span>
-          <span className="brand-name">codezero</span>
-        </div>
-        <div className="hero-copy">
-          <p className="eyebrow">AI learning simulator</p>
-          <h1>데이터를 만지면, 인공지능의 생각이 보입니다.</h1>
-          <p>
-            회귀부터 Transformer까지, 초등학생이 직접 입력한 데이터로 모델의
-            움직임을 관찰하는 웹 기반 시뮬레이터입니다.
-          </p>
-        </div>
-        <div className="hero-stats" aria-label="project summary">
           <div>
-            <strong>01</strong>
-            <span>working lab</span>
-          </div>
-          <div>
-            <strong>06</strong>
-            <span>AI concepts</span>
-          </div>
-          <div>
-            <strong>MIT</strong>
-            <span>public research</span>
+            <strong>codezero</strong>
+            <span>AI learning simulator</span>
           </div>
         </div>
+        <div className="mode-switch" aria-label="view mode">
+          <button
+            className={!showTeacherView ? "active" : ""}
+            onClick={() => setShowTeacherView(false)}
+            type="button"
+          >
+            <BookOpen size={16} />
+            학생
+          </button>
+          <button
+            className={showTeacherView ? "active" : ""}
+            onClick={() => setShowTeacherView(true)}
+            type="button"
+          >
+            <GraduationCap size={16} />
+            교사
+          </button>
+        </div>
+      </section>
+
+      <section className="intro-panel">
+        <div>
+          <p className="eyebrow">Regression Lab</p>
+          <h1>데이터 점을 움직이며 예측선이 배우는 과정을 관찰합니다.</h1>
+        </div>
+        <p>
+          생활 속 사례를 골라 데이터를 만들고, 선이 점들과 가까워지는 과정을
+          보며 회귀와 오차의 의미를 익힙니다.
+        </p>
       </section>
 
       <section className="workspace" aria-label="Regression simulator">
         <aside className="lab-sidebar">
           <div>
-            <p className="eyebrow">current module</p>
-            <h2>Regression Lab</h2>
-            <p>
-              점을 옮기거나 빈 공간을 눌러 새 데이터를 넣어보세요. 학습을
-              시작하면 선이 점들과 가까워지도록 스스로 조정됩니다.
-            </p>
+            <p className="eyebrow">case</p>
+            <h2>{activeCase.title}</h2>
+            <p>{activeCase.question}</p>
+          </div>
+
+          <div className="case-list" aria-label="Regression examples">
+            {regressionCases.map((item) => (
+              <button
+                className={item.id === caseId ? "case-button active" : "case-button"}
+                key={item.id}
+                onClick={() => changeCase(item.id)}
+                type="button"
+              >
+                {item.title}
+              </button>
+            ))}
           </div>
 
           <div className="control-group">
@@ -269,35 +399,49 @@ export default function App() {
             </button>
           </div>
 
-          <label className="slider-label">
-            <span>학습 속도</span>
-            <input
-              type="range"
-              min="0.02"
-              max="0.18"
-              step="0.01"
-              value={speed}
-              onChange={(event) => setSpeed(Number(event.target.value))}
-            />
-          </label>
+          {showTeacherView ? (
+            <label className="slider-label">
+              <span>학습 속도</span>
+              <input
+                type="range"
+                min="0.02"
+                max="0.18"
+                step="0.01"
+                value={speed}
+                onChange={(event) => setSpeed(Number(event.target.value))}
+              />
+            </label>
+          ) : null}
+
+          <div className="observation-panel">
+            <div>
+              <BarChart3 size={18} />
+              <strong>{learnerMessage}</strong>
+            </div>
+            <p>회색 선은 각 데이터가 예측선과 얼마나 떨어져 있는지 보여줍니다.</p>
+          </div>
 
           <div className="metric-grid">
             <div>
-              <span>Loss</span>
-              <strong>{loss.toFixed(4)}</strong>
+              <span>평균 오차</span>
+              <strong>{averageError.toFixed(3)}</strong>
             </div>
             <div>
-              <span>Steps</span>
+              <span>학습 횟수</span>
               <strong>{steps}</strong>
             </div>
-            <div>
-              <span>Slope</span>
-              <strong>{model.slope.toFixed(2)}</strong>
-            </div>
-            <div>
-              <span>Bias</span>
-              <strong>{model.intercept.toFixed(2)}</strong>
-            </div>
+            {showTeacherView ? (
+              <>
+                <div>
+                  <span>Loss</span>
+                  <strong>{loss.toFixed(4)}</strong>
+                </div>
+                <div>
+                  <span>Slope</span>
+                  <strong>{model.slope.toFixed(2)}</strong>
+                </div>
+              </>
+            ) : null}
           </div>
         </aside>
 
@@ -305,11 +449,10 @@ export default function App() {
           <div className="stage-toolbar">
             <span>
               <MousePointer2 size={16} />
-              데이터 점을 움직여 보세요
+              점을 드래그하거나 빈 공간을 두 번 눌러 데이터를 추가하세요
             </span>
             <span>
-              <Sparkles size={16} />
-              선은 예측입니다
+              {activeCase.xLabel} {"->"} {activeCase.yLabel}
             </span>
           </div>
           <svg
@@ -327,7 +470,7 @@ export default function App() {
             onPointerLeave={() => setSelectedId(null)}
             onDoubleClick={(event) => addPoint(event.clientX, event.clientY)}
           >
-            <rect x="0" y="0" width={width} height={height} rx="0" className="plot-bg" />
+            <rect x="0" y="0" width={width} height={height} className="plot-bg" />
             {Array.from({ length: 6 }, (_, index) => {
               const value = padding + index * ((width - padding * 2) / 5);
               return (
@@ -354,6 +497,12 @@ export default function App() {
                 />
               );
             })}
+            <text x={width / 2} y={height - 10} className="axis-label">
+              {activeCase.xLabel}
+            </text>
+            <text x="16" y={height / 2} className="axis-label vertical">
+              {activeCase.yLabel}
+            </text>
             <line
               x1={padding}
               x2={width - padding}
@@ -381,6 +530,7 @@ export default function App() {
                 x: point.x,
                 y: model.slope * point.x + model.intercept,
               });
+              const error = Math.abs(model.slope * point.x + model.intercept - point.y);
 
               return (
                 <g key={point.id}>
@@ -389,7 +539,7 @@ export default function App() {
                     y1={screenPoint.y}
                     x2={prediction.x}
                     y2={prediction.y}
-                    className="error-line"
+                    className={error > 0.14 ? "error-line high" : "error-line"}
                   />
                   <circle
                     cx={screenPoint.x}
@@ -406,6 +556,21 @@ export default function App() {
             })}
           </svg>
         </div>
+      </section>
+
+      <section className="research-notes" aria-label="Design principles">
+        <article>
+          <h3>직접 조작</h3>
+          <p>코딩 전에 데이터를 만지고 모델 반응을 보는 흐름을 우선합니다.</p>
+        </article>
+        <article>
+          <h3>생활 사례</h3>
+          <p>추상 좌표 대신 아이들이 설명할 수 있는 상황으로 회귀를 시작합니다.</p>
+        </article>
+        <article>
+          <h3>연구 확장</h3>
+          <p>학생의 조작 과정과 이해 변화를 기록할 수 있는 구조로 확장합니다.</p>
+        </article>
       </section>
 
       <section className="module-strip" aria-label="AI concept roadmap">
